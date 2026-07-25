@@ -59,7 +59,7 @@ const pages = [
     order: 3,
     title: "The .gess language reference",
     description:
-      "Every form the .gess parser accepts, with limits and errors.",
+      "Modules, globals, functions, templates, facts, rules, queries, actions, expressions, limits, and errors.",
   },
   {
     slug: "go-api",
@@ -75,7 +75,7 @@ const pages = [
     order: 5,
     title: "Session lifecycle",
     description:
-      "Assert, modify, retract, reset, run, queries, snapshots, events, the focus stack, and ApplyRuleset.",
+      "Mutations, runs, queries, inspection, durable state, forks, events, focus, and ruleset replacement.",
   },
   {
     slug: "executable-semantics",
@@ -90,7 +90,7 @@ const pages = [
     source: "cli.md",
     order: 7,
     title: "Command-line tools",
-    description: "gessc and gessfmt.",
+    description: "The Gess REPL, compiler, formatter, and MCP server.",
   },
   {
     slug: "advanced",
@@ -98,7 +98,7 @@ const pages = [
     order: 8,
     title: "Advanced behavior",
     description:
-      "The Rete runtime, expression predicate placement, aggregates, higher-order conditions, logical support, backward chaining, and module focus.",
+      "The Rete runtime, predicate placement, aggregates, higher-order conditions, logical support, explanations, backward chaining, and focus.",
   },
   {
     slug: "examples",
