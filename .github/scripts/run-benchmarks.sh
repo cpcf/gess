@@ -4,7 +4,12 @@ set -euo pipefail
 checkout=${1:-.}
 count=${BENCH_COUNT:-6}
 benchtime=${BENCH_TIME:-1s}
+fixed_benchtime=${BENCH_FIXED_TIME:-20x}
 profile=${BENCH_PROFILE:-full}
+names_file=${BENCH_NAMES_FILE:-}
+list_only=${BENCH_LIST:-0}
+
+aggregate_mutation_pattern='^BenchmarkGessAggregateScalingSteadyStateMutations$/^modify-input$/^streams=8$/^items=1024$/^rules=8$'
 
 smoke_patterns=(
   '^BenchmarkSessionExplainLogRecording$'
@@ -16,7 +21,7 @@ smoke_patterns=(
 
 full_patterns=(
   "${smoke_patterns[@]}"
-  '^BenchmarkGessAggregateScalingSteadyStateMutations$/^modify-input$/^streams=8$/^items=1024$/^rules=8$'
+  "$aggregate_mutation_pattern"
   '^BenchmarkGessMannersSessionRun$/^guests=64$'
   '^BenchmarkSnapshotQueryAllScaling$/^facts=10000$'
   '^BenchmarkSessionForkCorpusScale$'
@@ -34,23 +39,81 @@ extended_patterns=(
   '^BenchmarkBackchainDemandSupportChurn$/^active=128$'
 )
 
-case "$profile" in
-  smoke) patterns=("${smoke_patterns[@]}") ;;
-  full) patterns=("${full_patterns[@]}") ;;
-  extended) patterns=("${extended_patterns[@]}") ;;
-  *)
-    echo "unknown benchmark profile: $profile" >&2
+benchmark_name_to_pattern() {
+  local name=$1
+  local segments=()
+  local pattern
+
+  if [[ $name =~ ^(.*)-[0-9]+$ ]]; then
+    name=${BASH_REMATCH[1]}
+  fi
+  IFS='/' read -r -a segments <<< "$name"
+  if [[ ${#segments[@]} -eq 0 || -z ${segments[0]} ]]; then
+    echo "invalid benchmark name: $1" >&2
+    return 2
+  fi
+
+  pattern="^Benchmark${segments[0]}$"
+  for segment in "${segments[@]:1}"; do
+    pattern+="/^${segment}$"
+  done
+  printf '%s\n' "$pattern"
+}
+
+if [[ -n $names_file ]]; then
+  if [[ ! -s $names_file ]]; then
+    echo "benchmark names file is missing or empty: $names_file" >&2
     exit 2
-    ;;
-esac
+  fi
+  patterns=()
+  retry_full=0
+  while IFS= read -r name; do
+    [[ -z $name ]] && continue
+    if [[ $name == __full__ ]]; then
+      retry_full=1
+      continue
+    fi
+    patterns+=("$(benchmark_name_to_pattern "$name")")
+  done < "$names_file"
+  if [[ $retry_full == 1 ]]; then
+    case "$profile" in
+      full) patterns=("${full_patterns[@]}") ;;
+      extended) patterns=("${extended_patterns[@]}") ;;
+      *)
+        echo "full retry is unsupported for benchmark profile: $profile" >&2
+        exit 2
+        ;;
+    esac
+  fi
+else
+  case "$profile" in
+    smoke) patterns=("${smoke_patterns[@]}") ;;
+    full) patterns=("${full_patterns[@]}") ;;
+    extended) patterns=("${extended_patterns[@]}") ;;
+    *)
+      echo "unknown benchmark profile: $profile" >&2
+      exit 2
+      ;;
+  esac
+fi
 
 cd "$checkout"
 for pattern in "${patterns[@]}"; do
+  pattern_benchtime=$benchtime
+  if [[ $pattern == "$aggregate_mutation_pattern" ]]; then
+    pattern_benchtime=$fixed_benchtime
+  fi
+
+  if [[ $list_only == 1 ]]; then
+    printf '%s\t%s\n' "$pattern_benchtime" "$pattern"
+    continue
+  fi
+
   if ! output=$(go test ./internal/engine \
     -run '^$' \
     -bench "$pattern" \
     -benchmem \
-    -benchtime "$benchtime" \
+    -benchtime "$pattern_benchtime" \
     -count "$count" 2>&1); then
     printf '%s\n' "$output"
     exit 1
